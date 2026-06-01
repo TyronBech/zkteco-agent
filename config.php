@@ -8,8 +8,18 @@ return [
 
     'branch_id' => 1,
 
-    'api_url' => 'https://yourdomain.com/api/attendance/sync',
+    'api_url' => 'http://127.0.0.1:8000/api/biometric-logs',
 
-    'api_token' => 'YOUR_SECRET_TOKEN',
+    'api_token' => 'YOUR_SANCTUM_TOKEN',
+
+    // Set to true in production with valid SSL certificates.
+    'verify_ssl' => false,
+
+    // Maximum number of retry attempts for API push failures.
+    'max_retries' => 3,
+
+    // File paths for persistent state and logging.
+    'log_file' => __DIR__ . '/storage/logs/sync.log',
+    'last_sync_file' => __DIR__ . '/storage/queue/last_sync.txt',
 
 ];
