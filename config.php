@@ -77,6 +77,9 @@ return [
     // Maximum number of retry attempts for API push failures.
     'max_retries' => (int) $env('MAX_RETRIES', 3),
 
+    // Keep API requests small enough for reliable processing.
+    'batch_size' => max(250, min(500, (int) $env('BATCH_SIZE', 500))),
+
     // File paths for persistent state and logging.
     'log_file' => $envPath('LOG_FILE', 'storage/logs/sync.log'),
     'last_sync_file' => $envPath('LAST_SYNC_FILE', 'storage/queue/last_sync.txt'),

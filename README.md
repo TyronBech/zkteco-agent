@@ -58,6 +58,7 @@ API_URL=http://127.0.0.1:8000/api/biometric-logs
 API_TOKEN=YOUR_SANCTUM_TOKEN
 API_VERIFY_SSL=false
 MAX_RETRIES=3
+BATCH_SIZE=500
 ```
 
 Use `API_VERIFY_SSL=true` in production when your Laravel project has a valid HTTPS certificate.
@@ -139,8 +140,9 @@ The agent will:
 1. Connect to the ZKTeco device.
 2. Fetch attendance logs.
 3. Skip logs older than the last successful sync.
-4. Push new logs to the Laravel API.
-5. Save the latest sync timestamp.
+4. Push new logs to the Laravel API in batches.
+5. Retry only the batch that fails.
+6. Save the latest sync timestamp after every batch succeeds.
 
 Logs are written to:
 
@@ -189,6 +191,7 @@ Run every minute:
 | `API_TOKEN` | Bearer token used for API authentication |
 | `API_VERIFY_SSL` | Whether cURL should verify HTTPS certificates |
 | `MAX_RETRIES` | Number of retry attempts for failed API pushes |
+| `BATCH_SIZE` | Logs per API request, constrained to 250–500 |
 | `LOG_FILE` | Local path for sync logs |
 | `LAST_SYNC_FILE` | Local path for last successful sync state |
 

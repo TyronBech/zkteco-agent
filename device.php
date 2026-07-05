@@ -16,6 +16,17 @@ function fetchAttendance(): array
 {
     $config = require __DIR__ . '/config.php';
 
+    $deviceLogFile = __DIR__ . '/storage/logs/zkteco.log';
+    $deviceLogDirectory = dirname($deviceLogFile);
+
+    if (! is_dir($deviceLogDirectory)) {
+        mkdir($deviceLogDirectory, 0755, true);
+    }
+
+    if (! defined('ZK_LIB_LOG')) {
+        define('ZK_LIB_LOG', $deviceLogFile);
+    }
+
     $zk = new ZKTeco(
         $config['device_ip'],
         $config['device_port']

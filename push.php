@@ -1,19 +1,21 @@
 <?php
 
 /**
- * Push biometric logs to the Laravel API with retry and error handling.
+ * Push one batch of biometric logs to the Laravel API.
  *
- * Implements exponential backoff (1s → 2s → 4s) on transient failures.
- * Logs request/response details to the configured log file.
+ * Implements exponential backoff on transient failures.
  *
- * @param array<int, mixed> $logs
+ * @param  array<int, mixed>  $logs
  * @return array{success: bool, status: int, body: string}
  *
  * @throws RuntimeException If all retry attempts fail.
  */
-function sendToLaravel(array $logs): array
+function sendToLaravel(array $logs, ?int $batchNumber = null, ?int $batchCount = null): array
 {
-    $config = require __DIR__ . '/config.php';
+    $config = require __DIR__.'/config.php';
+    $batchLabel = $batchNumber !== null && $batchCount !== null
+        ? "Batch {$batchNumber}/{$batchCount}"
+        : 'Batch';
 
     $payload = [
         'branch_id' => $config['branch_id'],
@@ -23,13 +25,11 @@ function sendToLaravel(array $logs): array
 
     $maxRetries = $config['max_retries'] ?? 3;
     $lastError = '';
-    $lastStatus = 0;
-    $lastBody = '';
 
     for ($attempt = 1; $attempt <= $maxRetries; $attempt++) {
-        $ch = curl_init();
+        $curl = curl_init();
 
-        curl_setopt_array($ch, [
+        curl_setopt_array($curl, [
             CURLOPT_URL => $config['api_url'],
             CURLOPT_POST => true,
             CURLOPT_RETURNTRANSFER => true,
@@ -39,25 +39,24 @@ function sendToLaravel(array $logs): array
             CURLOPT_HTTPHEADER => [
                 'Content-Type: application/json',
                 'Accept: application/json',
-                'Authorization: Bearer ' . $config['api_token'],
+                'Authorization: Bearer '.$config['api_token'],
             ],
             CURLOPT_SSL_VERIFYPEER => $config['verify_ssl'] ?? false,
             CURLOPT_SSL_VERIFYHOST => ($config['verify_ssl'] ?? false) ? 2 : 0,
         ]);
 
-        $body = curl_exec($ch);
-        $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $curlError = curl_error($ch);
+        $body = curl_exec($curl);
+        $httpCode = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
+        $curlError = curl_error($curl);
 
-        curl_close($ch);
+        curl_close($curl);
 
         if ($curlError !== '') {
             $lastError = "cURL error: {$curlError}";
-            writeLog($config, "Attempt {$attempt}/{$maxRetries} failed — {$lastError}");
+            writeLog($config, "{$batchLabel} attempt {$attempt}/{$maxRetries} failed — {$lastError}");
 
             if ($attempt < $maxRetries) {
-                $delay = (int) pow(2, $attempt - 1);
-                sleep($delay);
+                sleep((int) pow(2, $attempt - 1));
 
                 continue;
             }
@@ -65,50 +64,45 @@ function sendToLaravel(array $logs): array
             break;
         }
 
-        $lastStatus = $httpCode;
-        $lastBody = (string) $body;
+        $responseBody = (string) $body;
 
         if ($httpCode >= 200 && $httpCode < 300) {
-            writeLog($config, "Push succeeded (HTTP {$httpCode}) — " . count($logs) . ' logs sent.');
+            writeLog($config, "{$batchLabel} succeeded (HTTP {$httpCode}) — ".count($logs).' logs sent.');
 
             return [
                 'success' => true,
                 'status' => $httpCode,
-                'body' => $lastBody,
+                'body' => $responseBody,
             ];
         }
 
-        // Client errors (4xx) are not retryable — the request is invalid.
         if ($httpCode >= 400 && $httpCode < 500) {
-            $lastError = "HTTP {$httpCode}: {$lastBody}";
-            writeLog($config, "Push rejected (HTTP {$httpCode}) — {$lastBody}");
+            writeLog($config, "{$batchLabel} rejected (HTTP {$httpCode}) — {$responseBody}");
 
             return [
                 'success' => false,
                 'status' => $httpCode,
-                'body' => $lastBody,
+                'body' => $responseBody,
             ];
         }
 
-        // Server errors (5xx) are retryable.
         $lastError = "HTTP {$httpCode}";
-        writeLog($config, "Attempt {$attempt}/{$maxRetries} — server error (HTTP {$httpCode}).");
+        writeLog($config, "{$batchLabel} attempt {$attempt}/{$maxRetries} — server error (HTTP {$httpCode}).");
 
         if ($attempt < $maxRetries) {
-            $delay = (int) pow(2, $attempt - 1);
-            sleep($delay);
+            sleep((int) pow(2, $attempt - 1));
         }
     }
 
     throw new RuntimeException(
-        "All {$maxRetries} push attempts failed. Last error: {$lastError}"
+        "{$batchLabel} failed after {$maxRetries} attempts. Last error: {$lastError}"
     );
 }
 
 /**
  * Append a timestamped entry to the log file.
  *
- * @param array<string, mixed> $config
+ * @param  array<string, mixed>  $config
  */
 function writeLog(array $config, string $message): void
 {
@@ -118,15 +112,15 @@ function writeLog(array $config, string $message): void
         return;
     }
 
-    $dir = dirname($logFile);
-    if (! is_dir($dir)) {
-        mkdir($dir, 0755, true);
+    $directory = dirname($logFile);
+    if (! is_dir($directory)) {
+        mkdir($directory, 0755, true);
     }
 
     $timestamp = date('Y-m-d H:i:s');
     file_put_contents(
         $logFile,
-        "[{$timestamp}] {$message}" . PHP_EOL,
+        "[{$timestamp}] {$message}".PHP_EOL,
         FILE_APPEND | LOCK_EX
     );
 }
